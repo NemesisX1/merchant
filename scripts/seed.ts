@@ -64,25 +64,25 @@ async function seed() {
 
   const variants: Record<string, any[]> = {
     'Classic Tee': [
-      { sku: 'TEE-BLK-S', title: 'Black / S', price_cents: 2999, weight_g: 180, stock: 50 },
-      { sku: 'TEE-BLK-M', title: 'Black / M', price_cents: 2999, weight_g: 200, stock: 75 },
-      { sku: 'TEE-BLK-L', title: 'Black / L', price_cents: 2999, weight_g: 220, stock: 60 },
-      { sku: 'TEE-WHT-S', title: 'White / S', price_cents: 2999, weight_g: 180, stock: 40 },
-      { sku: 'TEE-WHT-M', title: 'White / M', price_cents: 2999, weight_g: 200, stock: 55 },
-      { sku: 'TEE-WHT-L', title: 'White / L', price_cents: 2999, weight_g: 220, stock: 45 },
+      { sku: 'TEE-BLK-S', title: 'Black / S', price_cents: 1799400, weight_g: 180, stock: 50 },
+      { sku: 'TEE-BLK-M', title: 'Black / M', price_cents: 1799400, weight_g: 200, stock: 75 },
+      { sku: 'TEE-BLK-L', title: 'Black / L', price_cents: 1799400, weight_g: 220, stock: 60 },
+      { sku: 'TEE-WHT-S', title: 'White / S', price_cents: 1799400, weight_g: 180, stock: 40 },
+      { sku: 'TEE-WHT-M', title: 'White / M', price_cents: 1799400, weight_g: 200, stock: 55 },
+      { sku: 'TEE-WHT-L', title: 'White / L', price_cents: 1799400, weight_g: 220, stock: 45 },
     ],
     Hoodie: [
-      { sku: 'HOOD-BLK-M', title: 'Black / M', price_cents: 5999, weight_g: 450, stock: 30 },
-      { sku: 'HOOD-BLK-L', title: 'Black / L', price_cents: 5999, weight_g: 500, stock: 25 },
-      { sku: 'HOOD-GRY-M', title: 'Gray / M', price_cents: 5999, weight_g: 450, stock: 20 },
-      { sku: 'HOOD-GRY-L', title: 'Gray / L', price_cents: 5999, weight_g: 500, stock: 15 },
+      { sku: 'HOOD-BLK-M', title: 'Black / M', price_cents: 3599400, weight_g: 450, stock: 30 },
+      { sku: 'HOOD-BLK-L', title: 'Black / L', price_cents: 3599400, weight_g: 500, stock: 25 },
+      { sku: 'HOOD-GRY-M', title: 'Gray / M', price_cents: 3599400, weight_g: 450, stock: 20 },
+      { sku: 'HOOD-GRY-L', title: 'Gray / L', price_cents: 3599400, weight_g: 500, stock: 15 },
     ],
     Cap: [
-      { sku: 'CAP-BLK', title: 'Black', price_cents: 2499, weight_g: 100, stock: 100 },
-      { sku: 'CAP-NVY', title: 'Navy', price_cents: 2499, weight_g: 100, stock: 80 },
+      { sku: 'CAP-BLK', title: 'Black', price_cents: 1499400, weight_g: 100, stock: 100 },
+      { sku: 'CAP-NVY', title: 'Navy', price_cents: 1499400, weight_g: 100, stock: 80 },
     ],
     'Sticker Pack': [
-      { sku: 'STICKER-5PK', title: '5 Pack', price_cents: 999, weight_g: 20, stock: 200 },
+      { sku: 'STICKER-5PK', title: '5 Pack', price_cents: 599400, weight_g: 20, stock: 200 },
     ],
   };
 

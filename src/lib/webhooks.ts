@@ -46,7 +46,7 @@ export function generateWebhookSecret(): string {
 
 export async function dispatchWebhooks(
   stub: DOStub,
-  ctx: ExecutionContext,
+  ctx: { waitUntil: (p: Promise<any>) => void },
   eventType: WebhookEventType,
   data: Record<string, unknown>
 ): Promise<void> {
@@ -183,7 +183,7 @@ export async function retryDelivery(
 
 export async function checkLowInventory(
   stub: DOStub,
-  ctx: ExecutionContext,
+  ctx: { waitUntil: (p: Promise<any>) => void },
   sku: string,
   available: number
 ): Promise<void> {

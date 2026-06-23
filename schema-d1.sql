@@ -30,7 +30,7 @@ CREATE TABLE IF NOT EXISTS variants (
   sku TEXT NOT NULL UNIQUE,
   title TEXT NOT NULL,
   price_cents INTEGER NOT NULL,
-  currency TEXT NOT NULL DEFAULT 'USD',
+  currency TEXT NOT NULL DEFAULT 'XOF',
   weight_g INTEGER NOT NULL,
   dims_cm TEXT,
   image_url TEXT,
@@ -61,8 +61,8 @@ CREATE TABLE IF NOT EXISTS carts (
   id TEXT PRIMARY KEY,
   status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'checked_out', 'expired')),
   customer_email TEXT NOT NULL,
-  currency TEXT NOT NULL DEFAULT 'USD',
-  stripe_checkout_session_id TEXT,
+  currency TEXT NOT NULL DEFAULT 'XOF',
+  moneroo_payment_id TEXT,
   discount_code TEXT,
   discount_id TEXT REFERENCES discounts(id),
   discount_amount_cents INTEGER DEFAULT 0,
@@ -95,15 +95,15 @@ CREATE TABLE IF NOT EXISTS orders (
   tax_cents INTEGER NOT NULL,
   shipping_cents INTEGER NOT NULL DEFAULT 0,
   total_cents INTEGER NOT NULL,
-  currency TEXT NOT NULL DEFAULT 'USD',
+  currency TEXT NOT NULL DEFAULT 'XOF',
   discount_code TEXT,
   discount_id TEXT REFERENCES discounts(id),
   discount_amount_cents INTEGER DEFAULT 0,
   tracking_number TEXT,
   tracking_url TEXT,
   shipped_at TEXT,
-  stripe_checkout_session_id TEXT,
-  stripe_payment_intent_id TEXT,
+  payment_method TEXT NOT NULL DEFAULT 'moneroo' CHECK (payment_method IN ('moneroo', 'cod')),
+  moneroo_payment_id TEXT,
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
@@ -121,7 +121,7 @@ CREATE TABLE IF NOT EXISTS order_items (
 CREATE TABLE IF NOT EXISTS refunds (
   id TEXT PRIMARY KEY,
   order_id TEXT NOT NULL REFERENCES orders(id),
-  stripe_refund_id TEXT NOT NULL,
+  moneroo_refund_id TEXT NOT NULL,
   amount_cents INTEGER NOT NULL,
   status TEXT NOT NULL,
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
@@ -141,8 +141,6 @@ CREATE TABLE IF NOT EXISTS discounts (
   usage_limit INTEGER,
   usage_limit_per_customer INTEGER DEFAULT 1,
   usage_count INTEGER NOT NULL DEFAULT 0,
-  stripe_coupon_id TEXT,
-  stripe_promotion_code_id TEXT,
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
   updated_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
@@ -199,7 +197,7 @@ CREATE TABLE IF NOT EXISTS customer_addresses (
 -- Events (webhook deduplication)
 CREATE TABLE IF NOT EXISTS events (
   id TEXT PRIMARY KEY,
-  stripe_event_id TEXT UNIQUE,
+  moneroo_event_id TEXT UNIQUE,
   type TEXT NOT NULL,
   payload TEXT NOT NULL,
   processed_at TEXT NOT NULL DEFAULT (datetime('now'))
@@ -270,10 +268,28 @@ CREATE TABLE IF NOT EXISTS oauth_tokens (
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
--- Config (key-value store for settings like Stripe keys)
+-- Config (key-value store for settings like Moneroo keys)
 CREATE TABLE IF NOT EXISTS config (
   key TEXT PRIMARY KEY,
   value TEXT NOT NULL,
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+-- UCP Checkout Sessions
+CREATE TABLE IF NOT EXISTS ucp_checkout_sessions (
+  id TEXT PRIMARY KEY,
+  status TEXT NOT NULL DEFAULT 'incomplete' CHECK (status IN ('incomplete', 'requires_escalation', 'ready_for_complete', 'complete_in_progress', 'completed', 'canceled')),
+  currency TEXT NOT NULL,
+  line_items TEXT NOT NULL DEFAULT '[]',
+  buyer TEXT,
+  totals TEXT NOT NULL DEFAULT '[]',
+  messages TEXT NOT NULL DEFAULT '[]',
+  payment_instruments TEXT,
+  moneroo_payment_id TEXT,
+  order_id TEXT REFERENCES orders(id),
+  order_number TEXT,
+  expires_at TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
   updated_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
@@ -303,3 +319,5 @@ CREATE INDEX IF NOT EXISTS idx_oauth_authorizations_client ON oauth_authorizatio
 CREATE INDEX IF NOT EXISTS idx_oauth_tokens_access ON oauth_tokens(access_token_hash);
 CREATE INDEX IF NOT EXISTS idx_oauth_tokens_refresh ON oauth_tokens(refresh_token_hash);
 CREATE INDEX IF NOT EXISTS idx_oauth_tokens_customer ON oauth_tokens(customer_id);
+CREATE INDEX IF NOT EXISTS idx_ucp_checkout_sessions_status ON ucp_checkout_sessions(status);
+CREATE INDEX IF NOT EXISTS idx_ucp_checkout_sessions_moneroo_payment ON ucp_checkout_sessions(moneroo_payment_id);

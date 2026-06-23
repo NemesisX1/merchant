@@ -1,0 +1,539 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Demo Store — Powered by Moneroo</title>
+<script src="https://unpkg.com/@tailwindcss/browser@4"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { font-family: 'Inter', system-ui, sans-serif; }
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+  @keyframes slideUp { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: translateY(0); } }
+  @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: .5; } }
+  @keyframes cartBounce { 0% { transform: scale(1); } 30% { transform: scale(1.25); } 100% { transform: scale(1); } }
+  @keyframes shimmer { 0% { background-position: -200% 0; } 100% { background-position: 200% 0; } }
+  @keyframes toastIn { from { opacity: 0; transform: translateY(12px) scale(.95); } to { opacity: 1; transform: translateY(0) scale(1); } }
+  @keyframes toastOut { from { opacity: 1; transform: translateY(0) scale(1); } to { opacity: 0; transform: translateY(12px) scale(.95); } }
+  .fade-in { animation: fadeIn .4s ease-out both; }
+  .slide-up { animation: slideUp .5s ease-out both; }
+  .cart-bounce { animation: cartBounce .35s ease; }
+  .skeleton { background: linear-gradient(90deg, #f1f5f9 25%, #e2e8f0 50%, #f1f5f9 75%); background-size: 200% 100%; animation: shimmer 1.5s infinite; }
+  .toast-in { animation: toastIn .3s ease-out both; }
+  .toast-out { animation: toastOut .3s ease-in both; }
+  .line-clamp-2 { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  ::-webkit-scrollbar { width: 6px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 3px; }
+  ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+</style>
+</head>
+<body class="bg-stone-50 min-h-screen text-stone-800">
+
+<!-- NAVBAR -->
+<nav class="bg-white/80 backdrop-blur-lg border-b border-stone-200/60 sticky top-0 z-40">
+  <div class="max-w-6xl mx-auto px-5 h-16 flex items-center justify-between">
+    <div class="flex items-center gap-2.5">
+      <div class="w-8 h-8 bg-gradient-to-br from-violet-600 to-indigo-600 rounded-lg flex items-center justify-center">
+        <svg class="w-4 h-4 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
+      </div>
+      <span class="font-bold text-lg tracking-tight">Demo Store</span>
+    </div>
+    <button id="cartBtn" class="relative flex items-center gap-2 px-3 py-2 rounded-xl hover:bg-stone-100 transition text-sm font-medium text-stone-600">
+      <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z"/></svg>
+      <span id="cartCount" class="hidden bg-violet-600 text-white text-[10px] font-bold rounded-full w-5 h-5 flex items-center justify-center absolute -top-1 -right-1">0</span>
+      <span class="hidden sm:inline">Cart</span>
+    </button>
+  </div>
+</nav>
+
+<!-- HERO -->
+<section class="relative overflow-hidden bg-gradient-to-br from-stone-900 via-stone-800 to-violet-950 text-white">
+  <div class="absolute inset-0 opacity-[0.03]" style="background-image: url(&quot;data:image/svg+xml,%3Csvg width='60' height='60' viewBox='0 0 60 60' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='none' fill-rule='evenodd'%3E%3Cg fill='%23ffffff' fill-opacity='1'%3E%3Cpath d='M36 34v-4h-2v4h-4v2h4v4h2v-4h4v-2h-4zm0-30V0h-2v4h-4v2h4v4h2V6h4V4h-4zM6 34v-4H4v4H0v2h4v4h2v-4h4v-2H6zM6 4V0H4v4H0v2h4v4h2V6h4V4H6z'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E&"></div>
+  <div class="max-w-6xl mx-auto px-5 py-16 md:py-24 relative">
+    <div class="max-w-2xl">
+      <div class="inline-flex items-center gap-2 bg-white/10 backdrop-blur-sm border border-white/10 rounded-full px-4 py-1.5 text-sm text-stone-300 mb-6">
+        <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+        Powered by Moneroo
+      </div>
+      <h1 class="text-4xl md:text-6xl font-extrabold tracking-tight leading-[1.1] mb-4">
+        Clean, modern<br>
+        <span class="bg-gradient-to-r from-violet-400 to-indigo-400 bg-clip-text text-transparent">e-commerce</span> demo
+      </h1>
+      <p class="text-stone-400 text-lg md:text-xl leading-relaxed max-w-lg">
+        Browse products, add to cart, checkout — all payments handled securely via Moneroo.
+      </p>
+    </div>
+  </div>
+</section>
+
+<!-- PRODUCTS -->
+<section class="max-w-6xl mx-auto px-5 py-12">
+  <div class="flex items-center justify-between mb-8">
+    <h2 class="text-2xl font-bold tracking-tight">Products</h2>
+    <span id="productCount" class="text-sm text-stone-400"></span>
+  </div>
+  <div id="products" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5"></div>
+</section>
+
+<!-- CART OVERLAY -->
+<div id="cartOverlay" class="fixed inset-0 bg-black/30 backdrop-blur-sm z-40 hidden transition-opacity duration-300 opacity-0"></div>
+
+<!-- CART SIDEBAR -->
+<div id="cartSidebar" class="fixed top-0 right-0 h-full w-full max-w-md bg-white shadow-2xl z-50 transform translate-x-full transition-transform duration-300 flex flex-col">
+  <div class="flex items-center justify-between p-5 border-b border-stone-100">
+    <div>
+      <h2 class="font-bold text-lg">Your Cart</h2>
+      <p id="cartSubtitle" class="text-xs text-stone-400 mt-0.5"></p>
+    </div>
+    <button onclick="toggleCart()" class="w-8 h-8 rounded-lg hover:bg-stone-100 flex items-center justify-center transition text-stone-400 hover:text-stone-600">
+      <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+    </button>
+  </div>
+  <div id="cartItems" class="flex-1 overflow-y-auto p-5 space-y-3"></div>
+  <div id="cartFooter" class="border-t border-stone-100 p-5 space-y-4 bg-stone-50/50">
+    <div class="flex justify-between items-baseline">
+      <span class="text-stone-500 text-sm">Total</span>
+      <span id="cartTotal" class="text-2xl font-bold">$0.00</span>
+    </div>
+    <div>
+      <label class="text-xs text-stone-400 mb-1 block">Currency</label>
+      <select id="currencySelect" onchange="changeCurrency(this.value)" class="w-full border border-stone-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-violet-500/20 focus:border-violet-400 transition bg-white">
+        <option value="XOF" selected>CFA — Franc CFA (BCEAO)</option>
+        <option value="XAF">FCFA — Franc CFA (BEAC)</option>
+        <option value="USD">$ — US Dollar</option>
+        <option value="EUR">€ — Euro</option>
+        <option value="NGN">₦ — Nigerian Naira</option>
+      </select>
+    </div>
+    <input id="email" type="email" placeholder="you@email.com" class="w-full border border-stone-200 rounded-xl px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-violet-500/20 focus:border-violet-400 transition placeholder:text-stone-300" required>
+    <div class="grid grid-cols-2 gap-3">
+      <input id="firstName" type="text" placeholder="First name" class="w-full border border-stone-200 rounded-xl px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-violet-500/20 focus:border-violet-400 transition placeholder:text-stone-300" required>
+      <input id="lastName" type="text" placeholder="Last name" class="w-full border border-stone-200 rounded-xl px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-violet-500/20 focus:border-violet-400 transition placeholder:text-stone-300" required>
+    </div>
+    <input id="phone" type="tel" placeholder="Phone (optional)" class="w-full border border-stone-200 rounded-xl px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-violet-500/20 focus:border-violet-400 transition placeholder:text-stone-300">
+    <button id="checkoutBtn" onclick="checkout('moneroo')" class="w-full bg-gradient-to-r from-violet-600 to-indigo-600 text-white rounded-xl py-3.5 font-semibold hover:from-violet-700 hover:to-indigo-700 disabled:opacity-40 disabled:cursor-not-allowed transition-all shadow-lg shadow-violet-500/20 hover:shadow-violet-500/30 flex items-center justify-center gap-2" disabled>
+      <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 100 4 2 2 0 000-4z"/></svg>
+      Pay Online
+    </button>
+    <button id="codBtn" onclick="checkout('cod')" class="w-full bg-white border-2 border-stone-200 text-stone-700 rounded-xl py-3.5 font-semibold hover:bg-stone-50 hover:border-stone-300 disabled:opacity-40 disabled:cursor-not-allowed transition-all flex items-center justify-center gap-2" disabled>
+      <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 9V7a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2m2 4h10a2 2 0 002-2v-6a2 2 0 00-2-2H9a2 2 0 00-2 2v6a2 2 0 002 2zm7-5a2 2 0 11-4 0 2 2 0 014 0z"/></svg>
+      Pay on Delivery
+    </button>
+    <p class="text-center text-[11px] text-stone-300">Secured by Moneroo</p>
+  </div>
+</div>
+
+<!-- TOAST -->
+<div id="toast" class="fixed bottom-6 left-1/2 -translate-x-1/2 z-[100] hidden">
+  <div class="bg-stone-900 text-white px-5 py-3 rounded-xl shadow-2xl text-sm font-medium flex items-center gap-2.5">
+    <svg class="w-4 h-4 text-emerald-400 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"/></svg>
+    <span id="toastMsg"></span>
+  </div>
+</div>
+
+<!-- SUCCESS OVERLAY -->
+<div id="successOverlay" class="fixed inset-0 bg-white z-[200] hidden flex items-center justify-center">
+  <div class="text-center max-w-sm px-6 slide-up">
+    <div class="w-20 h-20 bg-emerald-100 rounded-full flex items-center justify-center mx-auto mb-6">
+      <svg class="w-10 h-10 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"/></svg>
+    </div>
+    <h2 class="text-2xl font-bold mb-2">Payment Successful!</h2>
+    <p class="text-stone-500 mb-8">Your order has been confirmed. Thank you for your purchase.</p>
+    <button onclick="resetStore()" class="bg-stone-900 text-white px-8 py-3 rounded-xl font-medium hover:bg-stone-800 transition">
+      Continue Shopping
+    </button>
+  </div>
+</div>
+
+<!-- LOADING SKELETON -->
+<template id="skeleton">
+  <div class="bg-white rounded-2xl border border-stone-100 overflow-hidden">
+    <div class="skeleton h-48"></div>
+    <div class="p-5 space-y-3">
+      <div class="skeleton h-5 w-3/4 rounded"></div>
+      <div class="skeleton h-4 w-full rounded"></div>
+      <div class="skeleton h-4 w-2/3 rounded"></div>
+      <div class="flex justify-between items-center pt-2">
+        <div class="skeleton h-6 w-16 rounded"></div>
+        <div class="skeleton h-8 w-20 rounded-lg"></div>
+      </div>
+    </div>
+  </div>
+</template>
+
+<script src="config.js"></script>
+<script>
+const { api: API, key: KEY } = window.STORE_CONFIG;
+
+let products = [];
+let cartId = null;
+let cart = { items: [], total_cents: 0, currency: 'XOF' };
+let email = '';
+let selectedCurrency = 'XOF';
+
+const CURRENCIES = [
+  { code: 'XOF', symbol: 'CFA', name: 'Franc CFA (BCEAO)' },
+  { code: 'XAF', symbol: 'FCFA', name: 'Franc CFA (BEAC)' },
+  { code: 'USD', symbol: '$', name: 'US Dollar' },
+  { code: 'EUR', symbol: '€', name: 'Euro' },
+  { code: 'NGN', symbol: '₦', name: 'Nigerian Naira' },
+];
+
+function getCurrencySymbol(code) {
+  const c = CURRENCIES.find(c => c.code === code);
+  return c ? c.symbol : code;
+}
+
+function changeCurrency(code) {
+  selectedCurrency = code;
+  if (cart) cart.currency = code;
+  updateCartUI();
+}
+
+const h = () => ({ Authorization: 'Bearer ' + KEY, 'Content-Type': 'application/json' });
+
+// ── Products ──────────────────────────────────────────
+async function loadProducts() {
+  const grid = document.getElementById('products');
+  // Show skeletons
+  grid.innerHTML = Array(6).fill('<div class="bg-white rounded-2xl border border-stone-100 overflow-hidden"><div class="skeleton h-48"></div><div class="p-5 space-y-3"><div class="skeleton h-5 w-3/4 rounded"></div><div class="skeleton h-4 w-full rounded"></div><div class="skeleton h-4 w-2/3 rounded"></div><div class="flex justify-between items-center pt-2"><div class="skeleton h-6 w-16 rounded"></div><div class="skeleton h-8 w-20 rounded-lg"></div></div></div></div>').join('');
+
+  try {
+    const res = await fetch(API + '/v1/products', { headers: h() });
+    const data = await res.json();
+    products = data.items || [];
+    document.getElementById('productCount').textContent = products.length + ' products';
+    renderProducts();
+  } catch (e) {
+    grid.innerHTML = '<p class="text-stone-400 col-span-full text-center py-12">Failed to load products. Is the API running?</p>';
+  }
+}
+
+const COLORS = ['from-violet-500/10 to-indigo-500/10', 'from-amber-500/10 to-orange-500/10', 'from-emerald-500/10 to-teal-500/10', 'from-rose-500/10 to-pink-500/10', 'from-cyan-500/10 to-blue-500/10', 'from-fuchsia-500/10 to-purple-500/10'];
+const ICONS = [
+  '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"/>',
+  '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"/>',
+  '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M12 18h.01M8 21h8a2 2 0 002-2V5a2 2 0 00-2-2H8a2 2 0 00-2 2v14a2 2 0 002 2z"/>',
+];
+
+function renderProducts() {
+  const grid = document.getElementById('products');
+  if (!products.length) {
+    grid.innerHTML = '<p class="text-stone-400 col-span-full text-center py-12">No products yet.</p>';
+    return;
+  }
+  grid.innerHTML = products.map((p, idx) => {
+    const v = p.variants[0];
+    const color = COLORS[idx % COLORS.length];
+    const icon = ICONS[idx % ICONS.length];
+    const inCart = cart.items.find(i => i.sku === v.sku);
+    return `<div class="bg-white rounded-2xl border border-stone-100 overflow-hidden hover:shadow-lg hover:shadow-stone-200/50 transition-all duration-300 group fade-in" style="animation-delay: ${idx * 60}ms">
+      <div class="bg-gradient-to-br ${color} h-48 flex items-center justify-center relative overflow-hidden">
+        <svg class="w-16 h-16 text-stone-300 group-hover:scale-110 transition-transform duration-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">${icon}</svg>
+        ${p.variants.length > 1 ? '<div class="absolute top-3 right-3 bg-white/80 backdrop-blur-sm text-[10px] font-semibold text-stone-500 px-2 py-1 rounded-full">' + p.variants.length + ' variants</div>' : ''}
+      </div>
+      <div class="p-5">
+        <h3 class="font-bold text-stone-900 mb-1">${p.title}</h3>
+        <p class="text-sm text-stone-400 line-clamp-2 mb-4">${p.description || ''}</p>
+        <div class="space-y-2">
+          ${p.variants.map(v => {
+            const qty = inCart?.sku === v.sku ? inCart.qty : 0;
+            return `<div class="flex items-center justify-between py-2 ${p.variants.length > 1 ? 'border-t border-stone-50' : ''}">
+              <div class="flex-1 min-w-0">
+                <span class="text-sm text-stone-600 truncate block">${v.title}</span>
+              </div>
+              <div class="flex items-center gap-3 ml-3">
+                <span class="font-bold text-stone-900 whitespace-nowrap">$${(v.price_cents / 100).toFixed(2)}</span>
+                ${qty > 0
+                  ? `<div class="flex items-center gap-1 bg-stone-100 rounded-lg">
+                      <button onclick="decrementCart('${v.sku}')" class="w-7 h-7 flex items-center justify-center text-stone-500 hover:text-stone-700 text-sm font-bold">−</button>
+                      <span class="w-5 text-center text-sm font-semibold">${qty}</span>
+                      <button onclick="addToCart('${v.sku}','${v.title.replace(/'/g,"\\'")}',${v.price_cents},'${p.title.replace(/'/g,"\\'")}')" class="w-7 h-7 flex items-center justify-center text-stone-500 hover:text-stone-700 text-sm font-bold">+</button>
+                    </div>`
+                  : `<button onclick="addToCart('${v.sku}','${v.title.replace(/'/g,"\\'")}',${v.price_cents},'${p.title.replace(/'/g,"\\'")}')" class="bg-stone-900 text-white text-xs font-semibold px-3.5 py-1.5 rounded-lg hover:bg-stone-800 transition whitespace-nowrap">Add</button>`
+                }
+              </div>
+            </div>`;
+          }).join('')}
+        </div>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+// ── Cart ──────────────────────────────────────────────
+async function addToCart(sku, title, price, productTitle) {
+  if (!cartId) {
+    const res = await fetch(API + '/v1/carts', {
+      method: 'POST', headers: h(),
+      body: JSON.stringify({ customer_email: email || 'guest@demo.local', currency: selectedCurrency })
+    });
+    const data = await res.json();
+    cartId = data.id;
+    cart.currency = data.currency || selectedCurrency;
+  }
+
+  const existing = cart.items.find(i => i.sku === sku);
+  const items = [...cart.items.filter(i => i.sku !== sku), {
+    sku, title,
+    qty: (existing?.qty || 0) + 1,
+    unit_price_cents: price
+  }];
+
+  const res = await fetch(API + '/v1/carts/' + cartId + '/items', {
+    method: 'POST', headers: h(),
+    body: JSON.stringify({ items: items.map(i => ({ sku: i.sku, title: i.title, qty: i.qty, unit_price_cents: i.unit_price_cents })) })
+  });
+  const data = await res.json();
+  cart = data;
+  updateCartUI();
+  renderProducts();
+  toast(title + ' added');
+  bounceCart();
+}
+
+async function decrementCart(sku) {
+  const item = cart.items.find(i => i.sku === sku);
+  if (!item) return;
+  if (item.qty <= 1) {
+    await removeFromCart(sku);
+    return;
+  }
+  const items = cart.items.map(i => i.sku === sku ? { ...i, qty: i.qty - 1 } : i);
+  const res = await fetch(API + '/v1/carts/' + cartId + '/items', {
+    method: 'POST', headers: h(),
+    body: JSON.stringify({ items: items.map(i => ({ sku: i.sku, title: i.title, qty: i.qty, unit_price_cents: i.unit_price_cents })) })
+  });
+  cart = await res.json();
+  updateCartUI();
+  renderProducts();
+}
+
+async function removeFromCart(sku) {
+  const items = cart.items.filter(i => i.sku !== sku);
+  if (items.length === 0) {
+    cart = { items: [], total_cents: 0 };
+    cartId = null;
+    updateCartUI();
+    renderProducts();
+    return;
+  }
+  const res = await fetch(API + '/v1/carts/' + cartId + '/items', {
+    method: 'POST', headers: h(),
+    body: JSON.stringify({ items: items.map(i => ({ sku: i.sku, title: i.title, qty: i.qty, unit_price_cents: i.unit_price_cents })) })
+  });
+  cart = await res.json();
+  updateCartUI();
+  renderProducts();
+}
+
+function updateCartUI() {
+  const count = cart.items.reduce((s, i) => s + i.qty, 0);
+  const countEl = document.getElementById('cartCount');
+  if (count > 0) { countEl.textContent = count; countEl.classList.remove('hidden'); }
+  else countEl.classList.add('hidden');
+
+  const sym = getCurrencySymbol(cart.currency || selectedCurrency);
+  document.getElementById('cartTotal').textContent = sym + (cart.total_cents / 100).toFixed(2);
+  document.getElementById('cartSubtitle').textContent = count + ' item' + (count !== 1 ? 's' : '');
+
+  const itemsEl = document.getElementById('cartItems');
+  if (cart.items.length === 0) {
+    itemsEl.innerHTML = `<div class="flex flex-col items-center justify-center h-full text-center py-12">
+      <div class="w-16 h-16 bg-stone-100 rounded-full flex items-center justify-center mb-4">
+        <svg class="w-8 h-8 text-stone-300" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z"/></svg>
+      </div>
+      <p class="text-stone-400 text-sm font-medium">Your cart is empty</p>
+      <p class="text-stone-300 text-xs mt-1">Add some products to get started</p>
+    </div>`;
+    document.getElementById('checkoutBtn').disabled = true;
+    document.getElementById('codBtn').disabled = true;
+    return;
+  }
+
+  const hasItems = cart.items.length > 0 && document.getElementById('email').value && document.getElementById('firstName').value && document.getElementById('lastName').value;
+  document.getElementById('checkoutBtn').disabled = !hasItems;
+  document.getElementById('codBtn').disabled = !hasItems;
+
+  itemsEl.innerHTML = cart.items.map((item, i) => `<div class="flex items-center gap-3 py-3 border-b border-stone-50 last:border-0 fade-in" style="animation-delay: ${i * 40}ms">
+    <div class="w-10 h-10 bg-stone-100 rounded-lg flex items-center justify-center flex-shrink-0">
+      <svg class="w-5 h-5 text-stone-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"/></svg>
+    </div>
+    <div class="flex-1 min-w-0">
+      <p class="text-sm font-medium text-stone-900 truncate">${item.title}</p>
+      <p class="text-xs text-stone-400">x${item.qty}</p>
+    </div>
+    <div class="flex items-center gap-2">
+      <div class="flex items-center gap-1 bg-stone-100 rounded-lg">
+        <button onclick="decrementCart('${item.sku}')" class="w-6 h-6 flex items-center justify-center text-stone-400 hover:text-stone-600 text-xs font-bold">−</button>
+        <span class="w-4 text-center text-xs font-semibold">${item.qty}</span>
+        <button onclick="addToCart('${item.sku}','${item.title.replace(/'/g,"\\'")}',${item.unit_price_cents},'')" class="w-6 h-6 flex items-center justify-center text-stone-400 hover:text-stone-600 text-xs font-bold">+</button>
+      </div>
+      <span class="text-sm font-bold text-stone-900 w-16 text-right">${sym}${((item.unit_price_cents * item.qty) / 100).toFixed(2)}</span>
+      <button onclick="removeFromCart('${item.sku}')" class="w-6 h-6 rounded hover:bg-red-50 flex items-center justify-center text-stone-300 hover:text-red-500 transition">
+        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+      </button>
+    </div>
+  </div>`).join('');
+}
+
+// ── Checkout ──────────────────────────────────────────
+async function checkout(method) {
+  email = document.getElementById('email').value;
+  if (!email || !cartId) return;
+
+  const btn = document.getElementById(method === 'cod' ? 'codBtn' : 'checkoutBtn');
+  const otherBtn = document.getElementById(method === 'cod' ? 'checkoutBtn' : 'codBtn');
+  btn.disabled = true;
+  otherBtn.disabled = true;
+  const label = method === 'cod' ? 'Placing order...' : 'Redirecting to Moneroo...';
+  btn.innerHTML = `<svg class="w-4 h-4 animate-spin" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path></svg> ${label}`;
+
+  try {
+    const endpoint = method === 'cod' ? '/checkout-cod' : '/checkout';
+    const body = {
+      customer_email: email,
+      customer_first_name: document.getElementById('firstName').value,
+      customer_last_name: document.getElementById('lastName').value,
+      customer_phone: document.getElementById('phone')?.value || undefined,
+    };
+    if (method !== 'cod') {
+      body.success_url = window.location.origin + '/?paid=1';
+      body.cancel_url = window.location.origin + '/?cancelled=1';
+    }
+    const res = await fetch(API + '/v1/carts/' + cartId + endpoint, {
+      method: 'POST', headers: h(),
+      body: JSON.stringify(body)
+    });
+    const data = await res.json();
+    if (method === 'cod' && data.order_id) {
+      document.getElementById('successOverlay').querySelector('h2').textContent = 'Order Placed!';
+      document.getElementById('successOverlay').querySelector('p').textContent = 'Your order has been confirmed. Pay when your order is delivered.';
+      document.getElementById('successOverlay').classList.remove('hidden');
+    } else if (data.checkout_url) {
+      window.location.href = data.checkout_url;
+    } else {
+      const errMsg = data.error?.message || (typeof data.error === 'string' ? data.error : 'Unknown error');
+      toast('Checkout failed: ' + errMsg, 'error');
+      resetCheckoutBtn(method);
+    }
+  } catch (e) {
+    toast('Network error: ' + e.message, 'error');
+    resetCheckoutBtn(method);
+  }
+}
+
+function resetCheckoutBtn(method) {
+  if (!method || method === 'moneroo') {
+    const btn = document.getElementById('checkoutBtn');
+    btn.disabled = false;
+    btn.innerHTML = `<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 100 4 2 2 0 000-4z"/></svg> Pay Online`;
+  }
+  if (!method || method === 'cod') {
+    const codBtn = document.getElementById('codBtn');
+    codBtn.disabled = false;
+    codBtn.innerHTML = `<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 9V7a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2m2 4h10a2 2 0 002-2v-6a2 2 0 00-2-2H9a2 2 0 00-2 2v6a2 2 0 002 2zm7-5a2 2 0 11-4 0 2 2 0 014 0z"/></svg> Pay on Delivery`;
+  }
+}
+
+// ── Cart Sidebar ──────────────────────────────────────
+function toggleCart() {
+  const overlay = document.getElementById('cartOverlay');
+  const sidebar = document.getElementById('cartSidebar');
+  const isOpen = !sidebar.classList.contains('translate-x-full');
+
+  if (isOpen) {
+    sidebar.classList.add('translate-x-full');
+    overlay.classList.add('opacity-0');
+    setTimeout(() => overlay.classList.add('hidden'), 300);
+  } else {
+    overlay.classList.remove('hidden');
+    requestAnimationFrame(() => {
+      overlay.classList.remove('opacity-0');
+      sidebar.classList.remove('translate-x-full');
+    });
+  }
+}
+
+// ── Toast ─────────────────────────────────────────────
+let toastTimer = null;
+function toast(msg, type) {
+  const el = document.getElementById('toast');
+  const msgEl = document.getElementById('toastMsg');
+  clearTimeout(toastTimer);
+  el.classList.add('hidden');
+  msgEl.textContent = msg;
+  if (type === 'error') {
+    el.classList.remove('bg-stone-900', 'bg-emerald-600');
+    el.classList.add('bg-red-600');
+  } else if (type === 'success') {
+    el.classList.remove('bg-stone-900', 'bg-red-600');
+    el.classList.add('bg-emerald-600');
+  } else {
+    el.classList.remove('bg-red-600', 'bg-emerald-600');
+    el.classList.add('bg-stone-900');
+  }
+  el.classList.remove('hidden', 'toast-out');
+  el.classList.add('toast-in');
+  toastTimer = setTimeout(() => {
+    el.classList.remove('toast-in');
+    el.classList.add('toast-out');
+    setTimeout(() => el.classList.add('hidden'), 300);
+  }, 3000);
+}
+
+// ── Cart Bounce ───────────────────────────────────────
+function bounceCart() {
+  const btn = document.getElementById('cartBtn');
+  btn.classList.add('cart-bounce');
+  setTimeout(() => btn.classList.remove('cart-bounce'), 350);
+}
+
+// ── Reset ─────────────────────────────────────────────
+function resetStore() {
+  const overlay = document.getElementById('successOverlay');
+  overlay.querySelector('h2').textContent = 'Payment Successful!';
+  overlay.querySelector('p').textContent = 'Your order has been confirmed. Thank you for your purchase.';
+  overlay.classList.add('hidden');
+  cart = { items: [], total_cents: 0, currency: 'XOF' };
+  cartId = null;
+  email = '';
+  selectedCurrency = 'XOF';
+  document.getElementById('email').value = '';
+  document.getElementById('currencySelect').value = 'XOF';
+  updateCartUI();
+  renderProducts();
+}
+
+// ── URL Params ────────────────────────────────────────
+function checkReturn() {
+  const params = new URLSearchParams(window.location.search);
+  if (params.get('status') === 'success') {
+    document.getElementById('successOverlay').classList.remove('hidden');
+    window.history.replaceState({}, '', window.location.pathname);
+  }
+}
+
+// ── Init ──────────────────────────────────────────────
+document.getElementById('email').addEventListener('input', function () {
+  const hasItems = cart.items.length > 0 && this.value;
+  document.getElementById('checkoutBtn').disabled = !hasItems;
+  document.getElementById('codBtn').disabled = !hasItems;
+});
+document.getElementById('cartBtn').addEventListener('click', toggleCart);
+
+// Keyboard: ESC closes cart
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') {
+    const sidebar = document.getElementById('cartSidebar');
+    if (!sidebar.classList.contains('translate-x-full')) toggleCart();
+  }
+});
+
+loadProducts();
+checkReturn();
+</script>
+</body>
+</html>

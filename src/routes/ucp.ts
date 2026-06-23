@@ -1,5 +1,4 @@
 import { Hono } from 'hono';
-import Stripe from 'stripe';
 import { getDb, type Database } from '../db';
 import { ApiError, uuid, now, type HonoEnv } from '../types';
 
@@ -137,9 +136,9 @@ function parseUCPAgentHeader(header: string | null): { profile?: string } {
   return { profile: match?.[1] };
 }
 
-async function getStripeConfig(db: Database): Promise<{ secretKey: string | null; webhookSecret: string | null }> {
+async function getMonerooConfig(db: Database): Promise<{ secretKey: string | null; webhookSecret: string | null }> {
   const [config] = await db.query<{ value: string }>(
-    `SELECT value FROM config WHERE key = 'stripe'`,
+    `SELECT value FROM config WHERE key = 'moneroo'`,
     []
   );
   if (!config) return { secretKey: null, webhookSecret: null };
@@ -161,24 +160,24 @@ async function getStripeConfig(db: Database): Promise<{ secretKey: string | null
 ucp.get('/.well-known/ucp', async (c) => {
   const baseUrl = new URL(c.req.url).origin;
   const db = getDb(c.var.db);
-  const stripeConfig = await getStripeConfig(db);
+  const monerooConfig = await getMonerooConfig(db);
   
-  // Build payment handlers based on Stripe config
+  // Build payment handlers based on Moneroo config
   const paymentHandlers: UCPPaymentHandler[] = [];
   
-  if (stripeConfig.secretKey) {
-    // Stripe checkout redirect handler
+  if (monerooConfig.secretKey) {
+    // Moneroo checkout redirect handler
     paymentHandlers.push({
-      id: 'stripe_checkout',
-      name: 'com.stripe.checkout',
+      id: 'moneroo_checkout',
+      name: 'io.moneroo.checkout',
       version: UCP_VERSION,
-      spec: 'https://stripe.com/docs/payments/checkout',
+      spec: 'https://docs.moneroo.io',
       instrument_schemas: [
         'https://ucp.dev/schemas/shopping/types/card_payment_instrument.json',
       ],
       config: {
         type: 'REDIRECT',
-        description: 'Secure checkout via Stripe',
+        description: 'Secure checkout via Moneroo',
       },
     });
   }
@@ -365,15 +364,15 @@ ucp.post('/ucp/v1/checkout-sessions', async (c) => {
   );
   
   // Build payment handlers
-  const stripeConfig = await getStripeConfig(db);
+  const monerooConfig = await getMonerooConfig(db);
   const paymentHandlers: UCPPaymentHandler[] = [];
   
-  if (stripeConfig.secretKey) {
+  if (monerooConfig.secretKey) {
     paymentHandlers.push({
-      id: 'stripe_checkout',
-      name: 'com.stripe.checkout',
+      id: 'moneroo_checkout',
+      name: 'io.moneroo.checkout',
       version: UCP_VERSION,
-      spec: 'https://stripe.com/docs/payments/checkout',
+      spec: 'https://docs.moneroo.io',
       instrument_schemas: ['https://ucp.dev/schemas/shopping/types/card_payment_instrument.json'],
       config: {
         type: 'REDIRECT',
@@ -426,15 +425,15 @@ ucp.get('/ucp/v1/checkout-sessions/:id', async (c) => {
     session.status = 'canceled';
   }
   
-  const stripeConfig = await getStripeConfig(db);
+  const monerooConfig = await getMonerooConfig(db);
   const paymentHandlers: UCPPaymentHandler[] = [];
   
-  if (stripeConfig.secretKey) {
+  if (monerooConfig.secretKey) {
     paymentHandlers.push({
-      id: 'stripe_checkout',
-      name: 'com.stripe.checkout',
+      id: 'moneroo_checkout',
+      name: 'io.moneroo.checkout',
       version: UCP_VERSION,
-      spec: 'https://stripe.com/docs/payments/checkout',
+      spec: 'https://docs.moneroo.io',
       instrument_schemas: ['https://ucp.dev/schemas/shopping/types/card_payment_instrument.json'],
       config: { type: 'REDIRECT' },
     });
@@ -565,15 +564,15 @@ ucp.put('/ucp/v1/checkout-sessions/:id', async (c) => {
     ]
   );
   
-  const stripeConfig = await getStripeConfig(db);
+  const monerooConfig = await getMonerooConfig(db);
   const paymentHandlers: UCPPaymentHandler[] = [];
   
-  if (stripeConfig.secretKey) {
+  if (monerooConfig.secretKey) {
     paymentHandlers.push({
-      id: 'stripe_checkout',
-      name: 'com.stripe.checkout',
+      id: 'moneroo_checkout',
+      name: 'io.moneroo.checkout',
       version: UCP_VERSION,
-      spec: 'https://stripe.com/docs/payments/checkout',
+      spec: 'https://docs.moneroo.io',
       instrument_schemas: ['https://ucp.dev/schemas/shopping/types/card_payment_instrument.json'],
       config: { type: 'REDIRECT' },
     });
@@ -636,48 +635,47 @@ ucp.post('/ucp/v1/checkout-sessions/:id/complete', async (c) => {
   const totals = JSON.parse(session.totals || '[]');
   const grandTotal = totals.find((t: any) => t.type === 'grand_total')?.amount || 0;
   
-  const stripeConfig = await getStripeConfig(db);
+  const monerooConfig = await getMonerooConfig(db);
   
-  // For UCP, we use Stripe Checkout redirect flow
+  // For UCP, we use Moneroo redirect flow
   // The payment_data should indicate the handler being used
-  if (stripeConfig.secretKey && payment_data?.handler_id === 'stripe_checkout') {
-    const stripe = new Stripe(stripeConfig.secretKey);
-    
-    // Create Stripe Checkout Session
-    const stripeLineItems = lineItems.map((item: UCPLineItem) => ({
-      price_data: {
-        currency: session.currency.toLowerCase(),
-        product_data: {
-          name: item.item.title || item.item.id,
-          description: item.item.description,
-          images: item.item.image_url ? [item.item.image_url] : undefined,
+  if (monerooConfig.secretKey && payment_data?.handler_id === 'moneroo_checkout') {
+    // Create Moneroo Payment
+    const monerooResponse = await fetch('https://api.moneroo.io/v1/payments/initialize', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${monerooConfig.secretKey}`,
+      },
+      body: JSON.stringify({
+        amount: grandTotal,
+        currency: session.currency.toUpperCase(),
+        description: `UCP Order ${sessionId}`,
+        return_url: payment_data.success_url || `${baseUrl}/ucp/v1/checkout-sessions/${sessionId}/success`,
+        customer: {
+          email: buyer.email,
+          first_name: buyer.first_name || buyer.full_name?.split(' ')[0],
+          last_name: buyer.last_name || buyer.full_name?.split(' ').slice(1).join(' '),
         },
-        unit_amount: item.unit_price.amount,
-      },
-      quantity: item.quantity,
-    }));
-    
-    const successUrl = payment_data.success_url || `${baseUrl}/ucp/v1/checkout-sessions/${sessionId}/success`;
-    const cancelUrl = payment_data.cancel_url || `${baseUrl}/ucp/v1/checkout-sessions/${sessionId}/cancel`;
-    
-    const stripeSession = await stripe.checkout.sessions.create({
-      mode: 'payment',
-      line_items: stripeLineItems,
-      success_url: successUrl,
-      cancel_url: cancelUrl,
-      customer_email: buyer.email,
-      metadata: {
-        ucp_checkout_session_id: sessionId,
-      },
+        metadata: [
+          `ucp_checkout_session_id:${sessionId}`,
+        ],
+      }),
     });
     
-    // Store Stripe session ID
+    const monerooData = await monerooResponse.json() as any;
+    
+    if (!monerooResponse.ok || !monerooData.data?.checkout_url) {
+      throw ApiError.invalidRequest('Failed to initialize Moneroo payment');
+    }
+    
+    // Store Moneroo payment ID
     await db.run(
-      `UPDATE ucp_checkout_sessions SET stripe_session_id = ?, updated_at = ? WHERE id = ?`,
-      [stripeSession.id, now(), sessionId]
+      `UPDATE ucp_checkout_sessions SET moneroo_payment_id = ?, updated_at = ? WHERE id = ?`,
+      [monerooData.data.id, now(), sessionId]
     );
     
-    // Return requires_escalation with continue_url pointing to Stripe
+    // Return requires_escalation with continue_url pointing to Moneroo
     return c.json({
       ucp: ucpEnvelope(activeCapabilities()),
       id: sessionId,
@@ -697,14 +695,14 @@ ucp.post('/ucp/v1/checkout-sessions/:id/complete', async (c) => {
       ],
       payment: {
         handlers: [{
-          id: 'stripe_checkout',
-          name: 'com.stripe.checkout',
+          id: 'moneroo_checkout',
+          name: 'io.moneroo.checkout',
           version: UCP_VERSION,
-          spec: 'https://stripe.com/docs/payments/checkout',
+          spec: 'https://docs.moneroo.io',
           instrument_schemas: [],
         }],
       },
-      continue_url: stripeSession.url,
+      continue_url: monerooData.data.checkout_url,
       expires_at: session.expires_at,
     });
   }
@@ -759,22 +757,22 @@ ucp.delete('/ucp/v1/checkout-sessions/:id', async (c) => {
 });
 
 // ============================================================
-// UCP ORDER CAPABILITY - Webhook handler for Stripe completion
+// UCP ORDER CAPABILITY - Webhook handler for Moneroo completion
 // ============================================================
 
-// This is called by Stripe webhook when checkout.session.completed
+// This is called by Moneroo webhook when payment.success
 // It completes the UCP checkout session and creates an order
-export async function handleUCPStripeWebhook(
+export async function handleUCPMonerooWebhook(
   db: Database,
-  stripeSessionId: string,
-  stripeSession: Stripe.Checkout.Session
+  monerooPaymentId: string,
+  monerooData: any
 ): Promise<void> {
-  const ucpSessionId = stripeSession.metadata?.ucp_checkout_session_id;
+  const ucpSessionId = monerooData.metadata?.ucp_checkout_session_id;
   if (!ucpSessionId) return;
   
   const [session] = await db.query<any>(
-    `SELECT * FROM ucp_checkout_sessions WHERE id = ? AND stripe_session_id = ?`,
-    [ucpSessionId, stripeSessionId]
+    `SELECT * FROM ucp_checkout_sessions WHERE id = ? AND moneroo_payment_id = ?`,
+    [ucpSessionId, monerooPaymentId]
   );
   
   if (!session || session.status === 'completed') return;
@@ -792,19 +790,19 @@ export async function handleUCPStripeWebhook(
   
   // Insert order
   await db.run(
-    `INSERT INTO orders (id, number, status, customer_email, subtotal_cents, tax_cents, shipping_cents, total_cents, currency, stripe_session_id, items, created_at, updated_at)
+    `INSERT INTO orders (id, number, status, customer_email, subtotal_cents, tax_cents, shipping_cents, total_cents, currency, moneroo_payment_id, items, created_at, updated_at)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       orderId,
       orderNumber,
       'paid',
-      buyer.email || stripeSession.customer_email,
+      buyer.email || monerooData.customer?.email,
       grandTotal,
       0,
       0,
       grandTotal,
       session.currency,
-      stripeSessionId,
+      monerooPaymentId,
       JSON.stringify(lineItems.map((li: UCPLineItem) => ({
         sku: li.item.id,
         title: li.item.title,

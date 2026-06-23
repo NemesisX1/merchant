@@ -22,7 +22,7 @@ export const ErrorResponse = z.object({
   error: z.object({
     code: z.string().openapi({ example: 'invalid_request' }),
     message: z.string().openapi({ example: 'Invalid request parameters' }),
-    details: z.record(z.unknown()).optional(),
+    details: z.record(z.string(), z.unknown()).optional(),
   }),
 }).openapi('Error');
 
@@ -154,17 +154,18 @@ export const CartDiscount = z.object({
 export const CartResponse = z.object({
   id: z.string().uuid(),
   status: z.enum(['open', 'checked_out', 'expired']),
-  currency: z.string().openapi({ example: 'USD' }),
+  currency: z.string().openapi({ example: 'XOF' }),
   customer_email: z.string().email(),
   items: z.array(CartItem),
   discount: CartDiscount.optional(),
   totals: CartTotals.optional(),
   expires_at: z.string().datetime(),
-  stripe_checkout_session_id: z.string().nullable().optional(),
+  moneroo_payment_id: z.string().nullable().optional(),
 }).openapi('Cart');
 
 export const CreateCartBody = z.object({
   customer_email: z.string().email().openapi({ example: 'customer@example.com' }),
+  currency: z.string().optional().default('XOF').openapi({ example: 'XOF', description: 'Currency code (XOF, XAF, USD, EUR, etc.)' }),
 }).openapi('CreateCart');
 
 export const AddCartItemsBody = z.object({
@@ -177,6 +178,9 @@ export const AddCartItemsBody = z.object({
 export const CheckoutBody = z.object({
   success_url: z.string().url().openapi({ example: 'https://example.com/success' }),
   cancel_url: z.string().url().openapi({ example: 'https://example.com/cancel' }),
+  customer_first_name: z.string().min(1).optional().openapi({ example: 'John' }),
+  customer_last_name: z.string().min(1).optional().openapi({ example: 'Doe' }),
+  customer_phone: z.string().optional().openapi({ example: '+221771234567' }),
   collect_shipping: z.boolean().optional().default(false),
   shipping_countries: z.array(z.string()).optional().default(['US']),
   shipping_options: z.array(z.any()).optional(),
@@ -184,8 +188,21 @@ export const CheckoutBody = z.object({
 
 export const CheckoutResponse = z.object({
   checkout_url: z.string().url(),
-  stripe_checkout_session_id: z.string(),
+  moneroo_payment_id: z.string(),
 }).openapi('CheckoutResult');
+
+export const CheckoutCODBody = z.object({
+  customer_email: z.string().email().openapi({ example: 'customer@example.com' }),
+  customer_first_name: z.string().min(1).optional().openapi({ example: 'John' }),
+  customer_last_name: z.string().min(1).optional().openapi({ example: 'Doe' }),
+  customer_phone: z.string().optional().openapi({ example: '+221771234567' }),
+}).openapi('CheckoutCOD');
+
+export const CheckoutCODResponse = z.object({
+  order_id: z.string().uuid(),
+  order_number: z.string(),
+  status: z.string(),
+}).openapi('CheckoutCODResult');
 
 export const ApplyDiscountBody = z.object({
   code: z.string().min(1).openapi({ example: 'SAVE10' }),
@@ -254,9 +271,9 @@ export const OrderResponse = z.object({
     url: z.string().nullable(),
     shipped_at: z.string().nullable(),
   }),
-  stripe: z.object({
-    checkout_session_id: z.string().nullable(),
-    payment_intent_id: z.string().nullable(),
+  payment_method: z.enum(['moneroo', 'cod']),
+  moneroo: z.object({
+    payment_id: z.string().nullable(),
   }),
   items: z.array(OrderItem),
   created_at: z.string().datetime(),
@@ -283,7 +300,7 @@ export const RefundOrderBody = z.object({
 }).openapi('RefundOrder');
 
 export const RefundResponse = z.object({
-  stripe_refund_id: z.string(),
+  moneroo_refund_id: z.string(),
   status: z.string(),
 }).openapi('RefundResult');
 
@@ -294,14 +311,38 @@ export const CreateTestOrderBody = z.object({
     qty: z.number().int().positive(),
   })).min(1),
   discount_code: z.string().optional(),
+  payment_method: z.enum(['moneroo', 'cod']).optional().default('moneroo'),
 }).openapi('CreateTestOrder');
 
 export const OrderIdParam = z.object({
   orderId: z.string().uuid().openapi({ param: { name: 'orderId', in: 'path' } }),
 });
 
-// ============================================================
-// CUSTOMER SCHEMAS
+export const OrderStatsResponse = z.object({
+  total_orders: z.number().int(),
+  total_revenue_cents: z.number().int(),
+  average_order_cents: z.number().int(),
+  by_status: z.record(z.string(), z.number().int()),
+  by_payment_method: z.record(z.string(), z.number().int()),
+}).openapi('OrderStats');
+
+export const OrderSalesPoint = z.object({
+  date: z.string(),
+  revenue_cents: z.number().int(),
+  order_count: z.number().int(),
+  avg_order_cents: z.number().int(),
+}).openapi('OrderSalesPoint');
+
+export const OrderSalesResponse = z.object({
+  from: z.string(),
+  to: z.string(),
+  data: z.array(OrderSalesPoint),
+}).openapi('OrderSales');
+
+export const OrderSalesQuery = z.object({
+  from: z.string().optional().openapi({ param: { name: 'from', in: 'query' }, example: '2026-05-01' }),
+  to: z.string().optional().openapi({ param: { name: 'to', in: 'query' }, example: '2026-06-23' }),
+}).openapi('OrderSalesQuery');
 // ============================================================
 
 export const CustomerResponse = z.object({
@@ -316,7 +357,7 @@ export const CustomerResponse = z.object({
     total_spent_cents: z.number().int(),
     last_order_at: z.string().datetime().nullable(),
   }),
-  metadata: z.record(z.unknown()).nullable(),
+  metadata: z.record(z.string(), z.unknown()).nullable(),
   created_at: z.string().datetime(),
   updated_at: z.string().datetime(),
 }).openapi('Customer');
@@ -351,7 +392,7 @@ export const UpdateCustomerBody = z.object({
   name: z.string().nullable().optional(),
   phone: z.string().nullable().optional(),
   accepts_marketing: z.boolean().optional(),
-  metadata: z.record(z.unknown()).nullable().optional(),
+  metadata: z.record(z.string(), z.unknown()).nullable().optional(),
 }).openapi('UpdateCustomer');
 
 export const CreateAddressBody = z.object({
@@ -499,7 +540,7 @@ export const UpdateWebhookBody = z.object({
 export const WebhookDeliveryResponse = z.object({
   id: z.string().uuid(),
   event_type: z.string(),
-  payload: z.record(z.unknown()),
+  payload: z.record(z.string(), z.unknown()),
   status: z.enum(['pending', 'success', 'failed']),
   attempts: z.number().int(),
   response_code: z.number().int().nullable(),
@@ -526,10 +567,10 @@ export const RetryResponse = z.object({
 // SETUP SCHEMAS
 // ============================================================
 
-export const SetupStripeBody = z.object({
-  stripe_secret_key: z.string().startsWith('sk_').openapi({ example: 'sk_test_...' }),
-  stripe_webhook_secret: z.string().startsWith('whsec_').optional().openapi({ example: 'whsec_...' }),
-}).openapi('SetupStripe');
+export const SetupMonerooBody = z.object({
+  moneroo_secret_key: z.string().openapi({ example: 'sk_test_...' }),
+  moneroo_webhook_secret: z.string().optional().openapi({ example: 'whsec_...' }),
+}).openapi('SetupMoneroo');
 
 export const OkResponse = z.object({
   ok: z.literal(true),

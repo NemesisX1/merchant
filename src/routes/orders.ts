@@ -1,5 +1,4 @@
 import { OpenAPIHono, createRoute } from '@hono/zod-openapi';
-import Stripe from 'stripe';
 import { getDb } from '../db';
 import { authMiddleware, adminOnly } from '../middleware/auth';
 import { ApiError, uuid, now, generateOrderNumber, type HonoEnv } from '../types';
@@ -9,6 +8,9 @@ import {
   OrderIdParam,
   OrderResponse,
   OrderListResponse,
+  OrderStatsResponse,
+  OrderSalesQuery,
+  OrderSalesResponse,
   OrderQuery,
   UpdateOrderBody,
   RefundOrderBody,
@@ -20,6 +22,113 @@ import {
 const app = new OpenAPIHono<HonoEnv>();
 
 app.use('*', authMiddleware);
+
+const getOrderStats = createRoute({
+  method: 'get',
+  path: '/stats',
+  tags: ['Orders'],
+  summary: 'Get order statistics',
+  description: 'Returns aggregate order stats: total orders, revenue, average order value, breakdowns by status and payment method',
+  security: [{ bearerAuth: [] }],
+  middleware: [adminOnly] as const,
+  responses: {
+    200: { content: { 'application/json': { schema: OrderStatsResponse } }, description: 'Order statistics' },
+  },
+});
+
+app.openapi(getOrderStats, async (c) => {
+  const db = getDb(c.var.db);
+
+  const totals = await db.query<any>(
+    `SELECT COUNT(*) as total_orders FROM orders`
+  );
+  const totalOrders = Number(totals[0]?.total_orders) || 0;
+
+  const allOrders = await db.query<any>(
+    `SELECT * FROM orders`
+  );
+  let totalRevenue = 0;
+  const by_status: Record<string, number> = {};
+  const by_payment_method: Record<string, number> = { moneroo: 0, cod: 0 };
+  for (const row of allOrders) {
+    totalRevenue += Number(row.total_cents) || 0;
+    by_status[row.status] = (by_status[row.status] || 0) + 1;
+    const pm = row.payment_method || 'moneroo';
+    by_payment_method[pm] = (by_payment_method[pm] || 0) + 1;
+  }
+
+  return c.json({
+    total_orders: totalOrders,
+    total_revenue_cents: totalRevenue,
+    average_order_cents: totalOrders > 0 ? Math.round(totalRevenue / totalOrders) : 0,
+    by_status,
+    by_payment_method,
+  }, 200);
+});
+
+const getSalesData = createRoute({
+  method: 'get',
+  path: '/sales',
+  tags: ['Orders'],
+  summary: 'Get daily sales data',
+  description: 'Returns daily revenue and order count for a date range',
+  security: [{ bearerAuth: [] }],
+  middleware: [adminOnly] as const,
+  request: { query: OrderSalesQuery },
+  responses: {
+    200: { content: { 'application/json': { schema: OrderSalesResponse } }, description: 'Daily sales data' },
+  },
+});
+
+app.openapi(getSalesData, async (c) => {
+  const db = getDb(c.var.db);
+  const { from, to } = c.req.valid('query');
+
+  const nowDate = new Date();
+  const toDate = to ? new Date(to) : nowDate;
+  const fromDate = from ? new Date(from) : new Date(nowDate.getTime() - 30 * 24 * 60 * 60 * 1000);
+
+  const toDateStr = toDate.toISOString().slice(0, 10);
+  const fromDateStr = fromDate.toISOString().slice(0, 10);
+
+  const allOrders = await db.query<any>(
+    `SELECT total_cents, created_at FROM orders WHERE created_at >= ? AND created_at <= ? ORDER BY created_at`,
+    [fromDateStr, toDateStr + 'T23:59:59']
+  );
+
+  // Aggregate by day
+  const byDay: Record<string, { revenue: number; count: number }> = {};
+
+  for (const row of allOrders) {
+    const day = row.created_at.slice(0, 10);
+    if (!byDay[day]) byDay[day] = { revenue: 0, count: 0 };
+    byDay[day].revenue += Number(row.total_cents) || 0;
+    byDay[day].count += 1;
+  }
+
+  // Fill in missing days with zeros
+  const data: Array<{ date: string; revenue_cents: number; order_count: number; avg_order_cents: number }> = [];
+  const cursor = new Date(fromDateStr);
+  const end = new Date(toDateStr);
+
+  while (cursor <= end) {
+    const day = cursor.toISOString().slice(0, 10);
+    const entry = byDay[day] || { revenue: 0, count: 0 };
+    data.push({
+      date: day,
+      revenue_cents: entry.revenue,
+      order_count: entry.count,
+      avg_order_cents: entry.count > 0 ? Math.round(entry.revenue / entry.count) : 0,
+    });
+    cursor.setDate(cursor.getDate() + 1);
+  }
+
+  return c.json({
+    from: fromDateStr,
+    to: toDateStr,
+    data,
+  }, 200);
+});
 
 const listOrders = createRoute({
   method: 'get',
@@ -194,7 +303,7 @@ const refundOrder = createRoute({
   path: '/{orderId}/refund',
   tags: ['Orders'],
   summary: 'Refund an order',
-  description: 'Full or partial refund via Stripe',
+  description: 'Full or partial refund via Moneroo',
   security: [{ bearerAuth: [] }],
   middleware: [adminOnly] as const,
   request: {
@@ -203,7 +312,7 @@ const refundOrder = createRoute({
   },
   responses: {
     200: { content: { 'application/json': { schema: RefundResponse } }, description: 'Refund result' },
-    400: { content: { 'application/json': { schema: ErrorResponse } }, description: 'Invalid request or Stripe error' },
+    400: { content: { 'application/json': { schema: ErrorResponse } }, description: 'Invalid request or Moneroo error' },
     404: { content: { 'application/json': { schema: ErrorResponse } }, description: 'Order not found' },
     409: { content: { 'application/json': { schema: ErrorResponse } }, description: 'Already refunded' },
   },
@@ -213,29 +322,42 @@ app.openapi(refundOrder, async (c) => {
   const { orderId } = c.req.valid('param');
   const { amount_cents } = c.req.valid('json');
 
-  const stripeSecretKey = c.get('auth').stripeSecretKey;
-  if (!stripeSecretKey) throw ApiError.invalidRequest('Stripe not connected');
+  const monerooSecretKey = c.get('auth').monerooSecretKey;
+  if (!monerooSecretKey) throw ApiError.invalidRequest('Moneroo not connected');
 
   const db = getDb(c.var.db);
 
   const [order] = await db.query<any>(`SELECT * FROM orders WHERE id = ?`, [orderId]);
   if (!order) throw ApiError.notFound('Order not found');
   if (order.status === 'refunded') throw ApiError.conflict('Order already refunded');
-  if (!order.stripe_payment_intent_id) {
-    throw ApiError.invalidRequest('Cannot refund test orders (no Stripe payment)');
+  if (!order.moneroo_payment_id) {
+    throw ApiError.invalidRequest('Cannot refund test orders (no Moneroo payment)');
   }
 
-  const stripe = new Stripe(stripeSecretKey);
-
   try {
-    const refund = await stripe.refunds.create({
-      payment_intent: order.stripe_payment_intent_id,
-      amount: amount_cents,
+    const response = await fetch(`https://api.moneroo.io/v1/payments/${order.moneroo_payment_id}/refund`, {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${monerooSecretKey}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        amount: amount_cents,
+      }),
     });
 
+    if (!response.ok) {
+      const errorData = await response.text();
+      throw new Error(`Moneroo API error: ${response.status} - ${errorData}`);
+    }
+
+    const result = await response.json() as any;
+    const refundId = result.data?.id || uuid();
+    const refundStatus = result.data?.status || 'succeeded';
+
     await db.run(
-      `INSERT INTO refunds (id, order_id, stripe_refund_id, amount_cents, status) VALUES (?, ?, ?, ?, ?)`,
-      [uuid(), order.id, refund.id, refund.amount, refund.status ?? 'succeeded']
+      `INSERT INTO refunds (id, order_id, moneroo_refund_id, amount_cents, status) VALUES (?, ?, ?, ?, ?)`,
+      [uuid(), order.id, refundId, amount_cents || order.total_cents, refundStatus]
     );
 
     if (!amount_cents || amount_cents >= order.total_cents) {
@@ -246,13 +368,13 @@ app.openapi(refundOrder, async (c) => {
 
       await dispatchWebhooks(c.var.db, c.executionCtx, 'order.refunded', {
         order: formatOrder(refundedOrder, orderItems),
-        refund: { stripe_refund_id: refund.id, amount_cents: refund.amount },
+        refund: { moneroo_refund_id: refundId, amount_cents: amount_cents || order.total_cents },
       });
     }
 
-    return c.json({ stripe_refund_id: refund.id, status: refund.status ?? 'succeeded' }, 200);
+    return c.json({ moneroo_refund_id: refundId, status: refundStatus }, 200);
   } catch (e: any) {
-    throw ApiError.stripeError(e.message || 'Refund failed');
+    throw ApiError.monerooError(e.message || 'Refund failed');
   }
 });
 
@@ -261,7 +383,7 @@ const createTestOrder = createRoute({
   path: '/test',
   tags: ['Orders'],
   summary: 'Create test order',
-  description: 'Creates an order without Stripe payment (for testing)',
+  description: 'Creates an order without Moneroo payment (for testing)',
   security: [{ bearerAuth: [] }],
   middleware: [adminOnly] as const,
   request: {
@@ -275,7 +397,7 @@ const createTestOrder = createRoute({
 });
 
 app.openapi(createTestOrder, async (c) => {
-  const { customer_email, items, discount_code } = c.req.valid('json');
+  const { customer_email, items, discount_code, payment_method } = c.req.valid('json');
   const db = getDb(c.var.db);
 
   let subtotal = 0;
@@ -396,9 +518,9 @@ app.openapi(createTestOrder, async (c) => {
   const orderId = uuid();
 
   await db.run(
-    `INSERT INTO orders (id, customer_id, number, status, customer_email, subtotal_cents, tax_cents, shipping_cents, total_cents, discount_code, discount_id, discount_amount_cents, created_at)
-     VALUES (?, ?, ?, 'paid', ?, ?, 0, 0, ?, ?, ?, ?, ?)`,
-    [orderId, customerId, orderNumber, customer_email, subtotal, totalCents, discountCode, discountId, discountAmountCents, timestamp]
+    `INSERT INTO orders (id, customer_id, number, status, customer_email, subtotal_cents, tax_cents, shipping_cents, total_cents, discount_code, discount_id, discount_amount_cents, payment_method, created_at)
+     VALUES (?, ?, ?, 'paid', ?, ?, 0, 0, ?, ?, ?, ?, ?, ?)`,
+    [orderId, customerId, orderNumber, customer_email, subtotal, totalCents, discountCode, discountId, discountAmountCents, payment_method || 'moneroo', timestamp]
   );
 
   for (const item of orderItems) {
@@ -461,10 +583,10 @@ function formatOrder(order: any, items: any[]) {
       url: order.tracking_url,
       shipped_at: order.shipped_at,
     },
-    stripe: {
-      checkout_session_id: order.stripe_checkout_session_id,
-      payment_intent_id: order.stripe_payment_intent_id,
+    moneroo: {
+      payment_id: order.moneroo_payment_id,
     },
+    payment_method: order.payment_method || 'moneroo',
     items: items.map((i) => ({
       sku: i.sku,
       title: i.title,

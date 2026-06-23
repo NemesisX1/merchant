@@ -18,9 +18,15 @@ import {
   RefreshCw,
   Truck,
   ExternalLink,
+  DollarSign,
+  ShoppingCart,
+  TrendingUp,
+  CreditCard,
+  Banknote,
 } from 'lucide-react';
 import { api, Order } from '../lib/api';
 import { StatusBadge } from '../components/StatusBadge';
+import { SalesChart } from '../components/SalesChart';
 import { Modal } from '../components/Modal';
 import clsx from 'clsx';
 
@@ -36,6 +42,22 @@ const ORDER_STATUSES = [
   'canceled',
 ] as const;
 
+function StatCard({ label, value, icon: Icon, color }: { label: string; value: string; icon: React.ElementType; color: string }) {
+  return (
+    <div className="p-4 rounded-xl" style={{ background: 'var(--bg-card)', border: '1px solid var(--border)' }}>
+      <div className="flex items-center gap-3">
+        <div className={`w-10 h-10 rounded-lg flex items-center justify-center ${color}`}>
+          <Icon size={20} />
+        </div>
+        <div>
+          <p className="text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>{label}</p>
+          <p className="text-xl font-bold" style={{ color: 'var(--text)' }}>{value}</p>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function Orders() {
   const queryClient = useQueryClient();
   const [sorting, setSorting] = useState<SortingState>([{ id: 'created_at', desc: true }]);
@@ -49,6 +71,12 @@ export function Orders() {
     queryFn: () => api.getOrders({ limit: 100, status: statusFilter || undefined }),
   });
 
+  // Fetch stats
+  const { data: stats } = useQuery({
+    queryKey: ['order-stats'],
+    queryFn: () => api.getOrderStats(),
+  });
+
   const orders = data?.items || [];
 
   // Update order mutation
@@ -57,6 +85,7 @@ export function Orders() {
       api.updateOrder(id, data),
     onSuccess: (updated) => {
       queryClient.invalidateQueries({ queryKey: ['orders'] });
+      queryClient.invalidateQueries({ queryKey: ['order-stats'] });
       setSelectedOrder(updated);
     },
   });
@@ -66,6 +95,7 @@ export function Orders() {
     mutationFn: (id: string) => api.refundOrder(id),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['orders'] });
+      queryClient.invalidateQueries({ queryKey: ['order-stats'] });
       setSelectedOrder(null);
     },
   });
@@ -92,6 +122,21 @@ export function Orders() {
       columnHelper.accessor('status', {
         header: 'Status',
         cell: (info) => <StatusBadge status={info.getValue()} />,
+      }),
+      columnHelper.accessor('payment_method', {
+        header: 'Payment',
+        cell: (info) => {
+          const method = info.getValue();
+          return (
+            <span className={clsx(
+              'inline-flex items-center gap-1 text-xs font-medium px-2 py-0.5 rounded-full',
+              method === 'cod' ? 'bg-amber-50 text-amber-700' : 'bg-violet-50 text-violet-700'
+            )}>
+              {method === 'cod' ? <Banknote size={12} /> : <CreditCard size={12} />}
+              {method === 'cod' ? 'COD' : 'Moneroo'}
+            </span>
+          );
+        },
       }),
       columnHelper.accessor((row) => row.amounts.total_cents, {
         id: 'total',
@@ -133,13 +178,51 @@ export function Orders() {
           Orders
         </h1>
         <button
-          onClick={() => queryClient.invalidateQueries({ queryKey: ['orders'] })}
+          onClick={() => {
+            queryClient.invalidateQueries({ queryKey: ['orders'] });
+            queryClient.invalidateQueries({ queryKey: ['order-stats'] });
+          }}
           disabled={isFetching}
           className="p-2 rounded hover:bg-[var(--bg-hover)] transition-colors disabled:opacity-50"
           style={{ color: 'var(--text-muted)' }}
         >
           <RefreshCw size={16} className={isFetching ? 'animate-spin' : ''} />
         </button>
+      </div>
+
+      {/* Stats Section */}
+      {stats && (
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-5">
+          <StatCard
+            label="Total Orders"
+            value={stats.total_orders.toLocaleString()}
+            icon={ShoppingCart}
+            color="bg-blue-50 text-blue-600"
+          />
+          <StatCard
+            label="Revenue"
+            value={formatCurrency(stats.total_revenue_cents)}
+            icon={DollarSign}
+            color="bg-emerald-50 text-emerald-600"
+          />
+          <StatCard
+            label="Avg Order"
+            value={formatCurrency(stats.average_order_cents)}
+            icon={TrendingUp}
+            color="bg-violet-50 text-violet-600"
+          />
+          <StatCard
+            label="COD Orders"
+            value={String(stats.by_payment_method.cod || 0)}
+            icon={Banknote}
+            color="bg-amber-50 text-amber-600"
+          />
+        </div>
+      )}
+
+      {/* Sales Chart */}
+      <div className="mb-5">
+        <SalesChart />
       </div>
 
       {/* Table card */}
@@ -259,8 +342,17 @@ export function Orders() {
       >
         {selectedOrder && (
           <div className="space-y-5">
-            {/* Status Badge */}
-            <StatusBadge status={selectedOrder.status} />
+            {/* Status + Payment badges */}
+            <div className="flex items-center gap-2">
+              <StatusBadge status={selectedOrder.status} />
+              <span className={clsx(
+                'inline-flex items-center gap-1 text-xs font-medium px-2.5 py-1 rounded-full',
+                selectedOrder.payment_method === 'cod' ? 'bg-amber-50 text-amber-700 border border-amber-200' : 'bg-violet-50 text-violet-700 border border-violet-200'
+              )}>
+                {selectedOrder.payment_method === 'cod' ? <Banknote size={14} /> : <CreditCard size={14} />}
+                {selectedOrder.payment_method === 'cod' ? 'Cash on Delivery' : 'Moneroo'}
+              </span>
+            </div>
 
             {/* Two column layout */}
             <div className="grid grid-cols-2 gap-5">
@@ -325,23 +417,37 @@ export function Orders() {
                   </div>
                 )}
 
-                {/* Stripe Info */}
-                {selectedOrder.stripe?.payment_intent_id && (
-                  <div className="p-3 rounded-lg" style={{ border: '1px solid var(--border)' }}>
-                    <h4
-                      className="text-xs font-medium uppercase tracking-wide mb-2"
-                      style={{ color: 'var(--text-secondary)' }}
-                    >
-                      Stripe
-                    </h4>
+                {/* Payment Info */}
+                <div className="p-3 rounded-lg" style={{ border: '1px solid var(--border)' }}>
+                  <h4
+                    className="text-xs font-medium uppercase tracking-wide mb-2"
+                    style={{ color: 'var(--text-secondary)' }}
+                  >
+                    Payment
+                  </h4>
+                  <div className="flex items-center gap-2 mb-1">
+                    <span className={clsx(
+                      'inline-flex items-center gap-1 text-xs font-medium px-2 py-0.5 rounded-full',
+                      selectedOrder.payment_method === 'cod' ? 'bg-amber-50 text-amber-700' : 'bg-violet-50 text-violet-700'
+                    )}>
+                      {selectedOrder.payment_method === 'cod' ? <Banknote size={12} /> : <CreditCard size={12} />}
+                      {selectedOrder.payment_method === 'cod' ? 'Cash on Delivery' : 'Moneroo'}
+                    </span>
+                  </div>
+                  {selectedOrder.moneroo?.payment_id && (
                     <p
                       className="text-xs font-mono break-all"
                       style={{ color: 'var(--text-muted)' }}
                     >
-                      PI: {selectedOrder.stripe.payment_intent_id}
+                      ID: {selectedOrder.moneroo.payment_id}
                     </p>
-                  </div>
-                )}
+                  )}
+                  {selectedOrder.payment_method === 'cod' && (
+                    <p className="text-xs mt-1" style={{ color: 'var(--text-muted)' }}>
+                      Payment to be collected on delivery
+                    </p>
+                  )}
+                </div>
               </div>
 
               {/* Right column */}
@@ -486,7 +592,7 @@ export function Orders() {
               <p className="text-xs font-mono" style={{ color: 'var(--text-muted)' }}>
                 Created {new Date(selectedOrder.created_at).toLocaleString()}
               </p>
-              {selectedOrder.status === 'paid' && selectedOrder.stripe?.payment_intent_id && (
+              {selectedOrder.status === 'paid' && selectedOrder.payment_method === 'moneroo' && selectedOrder.moneroo?.payment_id && (
                 <button
                   onClick={() => {
                     if (confirm('Are you sure you want to refund this order?')) {
@@ -498,6 +604,11 @@ export function Orders() {
                 >
                   {refundMutation.isPending ? 'Refunding...' : 'Refund Order'}
                 </button>
+              )}
+              {selectedOrder.payment_method === 'cod' && selectedOrder.status === 'pending' && (
+                <span className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                  Awaiting delivery payment
+                </span>
               )}
             </div>
           </div>

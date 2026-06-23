@@ -2,10 +2,7 @@
   "name": "merchant-example-store",
   "private": true,
   "scripts": {
-    "dev": "npx serve -p 3000",
-    "start": "npx serve -p 3000"
+    "dev": "pnpm exec serve -p 3000",
+    "start": "pnpm exec serve -p 3000"
   }
 }
-
-
-

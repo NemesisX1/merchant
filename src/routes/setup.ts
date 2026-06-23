@@ -3,7 +3,7 @@ import { z } from '@hono/zod-openapi';
 import { getDb } from '../db';
 import { authMiddleware, adminOnly } from '../middleware/auth';
 import { ApiError, now, type HonoEnv } from '../types';
-import { SetupStripeBody, OkResponse, ErrorResponse } from '../schemas';
+import { SetupMonerooBody, OkResponse, ErrorResponse } from '../schemas';
 
 const app = new OpenAPIHono<HonoEnv>();
 
@@ -50,43 +50,43 @@ app.openapi(initKeys, async (c) => {
   return c.json({ ok: true as const }, 200);
 });
 
-const setupStripe = createRoute({
+const setupMoneroo = createRoute({
   method: 'post',
-  path: '/stripe',
+  path: '/moneroo',
   tags: ['Setup'],
-  summary: 'Connect Stripe',
-  description: 'Configure Stripe API keys for payment processing',
+  summary: 'Connect Moneroo',
+  description: 'Configure Moneroo API keys for payment processing',
   security: [{ bearerAuth: [] }],
   middleware: [authMiddleware, adminOnly] as const,
   request: {
-    body: { content: { 'application/json': { schema: SetupStripeBody } } },
+    body: { content: { 'application/json': { schema: SetupMonerooBody } } },
   },
   responses: {
-    200: { content: { 'application/json': { schema: OkResponse } }, description: 'Stripe connected' },
-    400: { content: { 'application/json': { schema: ErrorResponse } }, description: 'Invalid Stripe key' },
+    200: { content: { 'application/json': { schema: OkResponse } }, description: 'Moneroo connected' },
+    400: { content: { 'application/json': { schema: ErrorResponse } }, description: 'Invalid Moneroo key' },
   },
 });
 
-app.openapi(setupStripe, async (c) => {
-  const { stripe_secret_key, stripe_webhook_secret } = c.req.valid('json');
+app.openapi(setupMoneroo, async (c) => {
+  const { moneroo_secret_key, moneroo_webhook_secret } = c.req.valid('json');
 
-  const res = await fetch('https://api.stripe.com/v1/balance', {
-    headers: { Authorization: `Bearer ${stripe_secret_key}` },
+  const res = await fetch('https://api.moneroo.io/v1/balance', {
+    headers: { Authorization: `Bearer ${moneroo_secret_key}` },
   });
 
   if (!res.ok) {
-    throw ApiError.invalidRequest('Invalid Stripe secret key');
+    throw ApiError.invalidRequest('Invalid Moneroo secret key');
   }
 
   const db = getDb(c.var.db);
 
   const configValue = JSON.stringify({
-    secret_key: stripe_secret_key,
-    webhook_secret: stripe_webhook_secret || null,
+    secret_key: moneroo_secret_key,
+    webhook_secret: moneroo_webhook_secret || null,
   });
 
   await db.run(
-    `INSERT INTO config (key, value, updated_at) VALUES ('stripe', ?, ?)
+    `INSERT INTO config (key, value, updated_at) VALUES ('moneroo', ?, ?)
      ON CONFLICT(key) DO UPDATE SET value = ?, updated_at = ?`,
     [configValue, now(), configValue, now()]
   );

@@ -5,8 +5,8 @@ export type Env = {
   IMAGES?: R2Bucket;
   IMAGES_URL?: string;
   STORE_NAME?: string;
-  STRIPE_SECRET_KEY?: string;
-  STRIPE_WEBHOOK_SECRET?: string;
+  MONEROO_SECRET_KEY?: string;
+  MONEROO_WEBHOOK_SECRET?: string;
 };
 
 export type DOStub = {
@@ -29,8 +29,8 @@ export type AuthRole = 'public' | 'admin' | 'oauth';
 
 export type AuthContext = {
   role: AuthRole;
-  stripeSecretKey: string | null;
-  stripeWebhookSecret: string | null;
+  monerooSecretKey: string | null;
+  monerooWebhookSecret: string | null;
   oauthScopes?: string[];
   customerEmail?: string;
 };
@@ -71,8 +71,8 @@ export class ApiError extends Error {
     });
   }
 
-  static stripeError(message: string) {
-    return new ApiError('stripe_error', 502, message);
+  static monerooError(message: string) {
+    return new ApiError('moneroo_error', 502, message);
   }
 }
 

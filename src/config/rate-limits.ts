@@ -36,8 +36,8 @@ export const rateLimits = {
       requests: 30,
       windowMs: 60 * 1000,
     },
-    // Webhooks from Stripe need higher limits
-    '/v1/webhooks/stripe': {
+    // Webhooks from Moneroo need higher limits
+    '/v1/webhooks/moneroo': {
       requests: 1000,
       windowMs: 60 * 1000,
     },

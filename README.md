@@ -1,33 +1,33 @@
 # merchant
 
-**The open-source commerce backend for Cloudflare + Stripe. Bring a Stripe key. Start selling.**
+**The open-source commerce backend for Cloudflare + Moneroo. Bring a Moneroo key. Start selling.**
 
-A lightweight, API-first backend for products, inventory, checkout, and orders—designed to run on Cloudflare Workers with Stripe handling payments.
+A lightweight, API-first backend for products, inventory, checkout, and orders—designed to run on Cloudflare Workers with Moneroo handling payments.
 
 ## Quick Start
 
 ```bash
 # 1. Clone & Install
 git clone https://github.com/ygwyg/merchant
-cd merchant && npm install
+cd merchant && pnpm install
 
 # 2. Initialize (creates API keys)
-npx tsx scripts/init.ts
+pnpm exec tsx scripts/init.ts
 
 # 3. Start the API
-npm run dev
+pnpm run dev
 
 # 4. Seed demo data (optional)
-npx tsx scripts/seed.ts http://localhost:8787 sk_your_admin_key
+pnpm exec tsx scripts/seed.ts http://localhost:8787 sk_your_admin_key
 
-# 5. Connect Stripe
-curl -X POST http://localhost:8787/v1/setup/stripe \
+# 5. Connect Moneroo
+curl -X POST http://localhost:8787/v1/setup/moneroo \
   -H "Authorization: Bearer sk_your_admin_key" \
   -H "Content-Type: application/json" \
-  -d '{"stripe_secret_key":"sk_test_..."}'
+  -d '{"moneroo_secret_key":"sk_test_..."}'
 
 # 6. Admin dashboard
-cd admin && npm install && npm run dev
+cd admin && pnpm install && pnpm run dev
 ```
 
 ## Deploy to Cloudflare
@@ -39,7 +39,7 @@ Durable Objects and R2 are **auto-provisioned** on first deploy — no manual se
 wrangler deploy
 
 # Run init script against production
-npx tsx scripts/init.ts --remote
+pnpm exec tsx scripts/init.ts --remote
 ```
 
 ## API Reference
@@ -116,7 +116,7 @@ GET /v1/carts/{id}
 POST /v1/carts/{id}/items
 {"items": [{"sku": "TEE-BLK-M", "qty": 2}]}
 
-# Checkout → returns Stripe URL
+# Checkout → returns Moneroo URL
 POST /v1/carts/{id}/checkout
 {
   "success_url": "https://...",
@@ -131,8 +131,6 @@ POST /v1/carts/{id}/checkout
 - `collect_shipping` — Enable shipping address collection
 - `shipping_countries` — Allowed countries (default: `["US"]`)
 - `shipping_options` — Custom shipping rates (optional, has sensible defaults)
-
-Automatic tax calculation is enabled via Stripe Tax.
 
 ### Customers (admin)
 
@@ -158,7 +156,7 @@ POST /v1/customers/{id}/addresses
 DELETE /v1/customers/{id}/addresses/{addressId}
 ```
 
-Customers are automatically created from Stripe checkout sessions (guest checkout by email).
+Customers are automatically created from Moneroo checkout sessions (guest checkout by email).
 
 ### Orders (admin)
 
@@ -177,7 +175,7 @@ PATCH /v1/orders/{id}
 POST /v1/orders/{id}/refund
 {"amount_cents": 1000}  # optional, omit for full refund
 
-# Create test order (skips Stripe, for testing)
+# Create test order (skips Moneroo, for testing)
 POST /v1/orders/test
 {"customer_email": "test@example.com", "items": [{"sku": "TEE-BLK-M", "qty": 1}]}
 ```
@@ -200,9 +198,9 @@ DELETE /v1/images/{key}
 ### Setup (admin)
 
 ```bash
-# Connect Stripe
-POST /v1/setup/stripe
-{"stripe_secret_key": "sk_...", "stripe_webhook_secret": "whsec_..."}
+# Connect Moneroo
+POST /v1/setup/moneroo
+{"moneroo_secret_key": "sk_...", "moneroo_webhook_secret": "whsec_..."}
 ```
 
 ### Outbound Webhooks (admin)
@@ -249,7 +247,7 @@ GET /.well-known/ucp
 Response includes:
 - **Capabilities**: `dev.ucp.shopping.checkout`, `dev.ucp.common.identity_linking`, `dev.ucp.shopping.order`
 - **Services**: REST endpoints for shopping operations
-- **Payment Handlers**: Stripe Checkout (redirect-based)
+- **Payment Handlers**: Moneroo Checkout (redirect-based)
 
 ### UCP Checkout Flow (for AI agents)
 
@@ -264,11 +262,11 @@ POST /ucp/v1/checkout-sessions
   "buyer": {"email": "buyer@example.com"}
 }
 
-# 2. Complete checkout (returns Stripe redirect URL)
+# 2. Complete checkout (returns Moneroo redirect URL)
 POST /ucp/v1/checkout-sessions/{id}/complete
 {
   "payment_data": {
-    "handler_id": "stripe_checkout",
+    "handler_id": "moneroo_checkout",
     "success_url": "https://your-app.com/success",
     "cancel_url": "https://your-app.com/cancel"
   }
@@ -358,18 +356,18 @@ curl https://your-store.com/v1/orders \
 
 Tokens work alongside API keys — existing integrations are unaffected.
 
-## Stripe Webhooks
+## Moneroo Webhooks
 
-Set your Stripe webhook endpoint to `https://your-domain/v1/webhooks/stripe`
+Set your Moneroo webhook endpoint to `https://your-domain/v1/webhooks/moneroo`
 
 Events handled:
 
-- `checkout.session.completed` → Creates order, deducts inventory
+- `payment.success` → Creates order, deducts inventory
 
 For local development:
 
 ```bash
-stripe listen --forward-to localhost:8787/v1/webhooks/stripe
+# Use Moneroo CLI or test webhook events via API
 ```
 
 ## Rate Limiting
@@ -441,13 +439,13 @@ src/
 │   └── auth.ts       # API key + OAuth auth
 └── routes/
     ├── catalog.ts    # Products & variants
-    ├── checkout.ts   # Carts & Stripe checkout
+    ├── checkout.ts   # Carts & Moneroo checkout
     ├── orders.ts     # Order management
     ├── inventory.ts  # Stock levels
     ├── customers.ts  # Customer management
     ├── images.ts     # R2 image upload
     ├── setup.ts      # Store configuration
-    ├── webhooks.ts   # Stripe webhooks
+    ├── webhooks.ts   # Moneroo webhooks
     ├── oauth.ts      # OAuth 2.0 support
     └── ucp.ts        # UCP (Universal Commerce Protocol)
 ```
@@ -461,7 +459,7 @@ src/
 | Database  | Durable Objects (SQLite)      |
 | Real-time | WebSocket (DO native)         |
 | Images    | R2                            |
-| Payments  | Stripe                        |
+| Payments  | Moneroo                       |
 
 ## Migrating from D1
 
@@ -469,16 +467,16 @@ If you're upgrading from an older version that used D1, use the migration script
 
 ```bash
 # 1. Export your D1 data
-npx tsx scripts/migrate-d1-to-do.ts export --remote --db=merchant-db
+pnpm exec tsx scripts/migrate-d1-to-do.ts export --remote --db=merchant-db
 
 # 2. Deploy the new DO-based version
 wrangler deploy
 
 # 3. Initialize new API keys
-npx tsx scripts/init.ts --remote
+pnpm exec tsx scripts/init.ts --remote
 
 # 4. Import your data
-npx tsx scripts/migrate-d1-to-do.ts import --file=d1-export-xxx.json --url=https://your-store.workers.dev --key=sk_...
+pnpm exec tsx scripts/migrate-d1-to-do.ts import --file=d1-export-xxx.json --url=https://your-store.workers.dev --key=sk_...
 ```
 
 The migration imports products, variants, inventory, and discounts. Orders are exported for reference but not re-imported (they're historical records). API keys and OAuth tokens must be regenerated.

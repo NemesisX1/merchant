@@ -65,10 +65,10 @@ export type Order = {
     url: string | null;
     shipped_at: string | null;
   };
-  stripe?: {
-    checkout_session_id: string | null;
-    payment_intent_id: string | null;
+  moneroo?: {
+    payment_id: string | null;
   };
+  payment_method: 'moneroo' | 'cod';
   items: Array<{
     sku: string;
     title: string;
@@ -169,6 +169,14 @@ export type PaginatedResponse<T> = {
   };
 };
 
+export type OrderStats = {
+  total_orders: number;
+  total_revenue_cents: number;
+  average_order_cents: number;
+  by_status: Record<string, number>;
+  by_payment_method: Record<string, number>;
+};
+
 // API Methods
 export const api = {
   // Orders
@@ -201,6 +209,30 @@ export const api = {
       method: 'POST',
       body: JSON.stringify(amount_cents ? { amount_cents } : {}),
     });
+  },
+
+  async getOrderStats() {
+    return request<OrderStats>('/v1/orders/stats');
+  },
+
+  async getSalesData(params?: { from?: string; to?: string }) {
+    const searchParams = new URLSearchParams();
+    if (params?.from) searchParams.set('from', params.from);
+    if (params?.to) searchParams.set('to', params.to);
+    const query = searchParams.toString();
+    return request<{ from: string; to: string; data: Array<{ date: string; revenue_cents: number; order_count: number; avg_order_cents: number }> }>(
+      `/v1/orders/sales${query ? `?${query}` : ''}`
+    );
+  },
+
+  async createCODOrder(cartId: string, customer_email: string) {
+    return request<{ order_id: string; order_number: string; status: string }>(
+      `/v1/carts/${cartId}/checkout-cod`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ customer_email }),
+      }
+    );
   },
 
   // Products

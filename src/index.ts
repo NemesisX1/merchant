@@ -1,6 +1,6 @@
 import { OpenAPIHono } from '@hono/zod-openapi';
 import { cors } from 'hono/cors';
-import { swaggerUI } from '@hono/swagger-ui';
+import { Scalar } from '@scalar/hono-api-reference';
 import { setup } from './routes/setup';
 import { catalog } from './routes/catalog';
 import { inventory } from './routes/inventory';
@@ -76,12 +76,12 @@ app.doc('/openapi.json', {
   info: {
     title: 'Merchant API',
     version: '1.0.0',
-    description: 'The open-source commerce backend for Cloudflare + Stripe',
+    description: 'The open-source commerce backend for Cloudflare + Moneroo',
   },
   servers: [{ url: '/' }],
 });
 
-app.get('/docs', swaggerUI({ url: '/openapi.json' }));
+app.get('/docs', Scalar({ url: '/openapi.json' }));
 
 export default {
   fetch: app.fetch,

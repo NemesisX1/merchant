@@ -1,5 +1,4 @@
 import { OpenAPIHono, createRoute } from '@hono/zod-openapi';
-import Stripe from 'stripe';
 import { getDb, type Database } from '../db';
 import { authMiddleware, adminOnly } from '../middleware/auth';
 import { ApiError, uuid, now, type HonoEnv } from '../types';
@@ -28,8 +27,6 @@ export interface Discount {
   usage_limit: number | null;
   usage_limit_per_customer: number | null;
   usage_count: number;
-  stripe_coupon_id: string | null;
-  stripe_promotion_code_id: string | null;
 }
 
 export async function validateDiscount(
@@ -85,99 +82,6 @@ export function calculateDiscount(discount: Discount, subtotalCents: number): nu
     }
     default:
       return 0;
-  }
-}
-
-async function syncDiscountToStripe(
-  stripeSecretKey: string | null,
-  discount: {
-    id: string;
-    code: string | null;
-    type: DiscountType;
-    value: number;
-    max_discount_cents: number | null;
-    expires_at: string | null;
-    status?: string;
-    stripe_coupon_id: string | null;
-    stripe_promotion_code_id: string | null;
-  }
-): Promise<{ couponId: string | null; promotionCodeId: string | null; syncError?: string }> {
-  if (!stripeSecretKey) {
-    return { couponId: null, promotionCodeId: null };
-  }
-
-  const stripe = new Stripe(stripeSecretKey);
-
-  try {
-    let couponId = discount.stripe_coupon_id;
-
-    const couponParams: Stripe.CouponCreateParams = {
-      duration: 'once',
-      metadata: { merchant_discount_id: discount.id },
-    };
-
-    if (discount.type === 'percentage') {
-      if (discount.max_discount_cents) {
-        return { couponId: null, promotionCodeId: null };
-      }
-      couponParams.percent_off = discount.value;
-    } else {
-      couponParams.amount_off = discount.value;
-      couponParams.currency = 'usd';
-    }
-
-    if (discount.expires_at) {
-      couponParams.redeem_by = Math.floor(new Date(discount.expires_at).getTime() / 1000);
-    }
-
-    if (couponId) {
-      try {
-        await stripe.coupons.del(couponId);
-      } catch {
-        // Coupon might not exist
-      }
-      couponId = null;
-    }
-
-    const coupon = await stripe.coupons.create(couponParams);
-    couponId = coupon.id;
-
-    let promotionCodeId = discount.stripe_promotion_code_id;
-    const isActive = discount.status !== 'inactive';
-
-    if (discount.code && isActive) {
-      if (promotionCodeId) {
-        try {
-          await stripe.promotionCodes.update(promotionCodeId, { active: false });
-        } catch {
-          // Promotion code might not exist
-        }
-      }
-
-      const promotionCode = await stripe.promotionCodes.create({
-        coupon: couponId,
-        code: discount.code.toUpperCase(),
-        active: true,
-        metadata: { merchant_discount_id: discount.id },
-      });
-      promotionCodeId = promotionCode.id;
-    } else if (promotionCodeId) {
-      try {
-        await stripe.promotionCodes.update(promotionCodeId, { active: false });
-      } catch {
-        // Promotion code might not exist
-      }
-    }
-
-    return { couponId, promotionCodeId };
-  } catch (err: any) {
-    const errorMessage = err.message || 'Unknown error';
-    console.error('Failed to sync discount to Stripe:', errorMessage);
-    return {
-      couponId: discount.stripe_coupon_id,
-      promotionCodeId: discount.stripe_promotion_code_id,
-      syncError: errorMessage,
-    };
   }
 }
 
@@ -295,7 +199,6 @@ app.openapi(createDiscount, async (c) => {
     throw ApiError.invalidRequest('percentage value must be between 0 and 100');
   }
 
-  const stripeSecretKey = c.get('auth').stripeSecretKey;
   const db = getDb(c.var.db);
 
   const normalizedCode = code ? code.toUpperCase().trim() : null;
@@ -308,32 +211,9 @@ app.openapi(createDiscount, async (c) => {
   const id = uuid();
   const timestamp = now();
 
-  let stripeCouponId = null;
-  let stripePromotionCodeId = null;
-
-  if (stripeSecretKey) {
-    const stripeSync = await syncDiscountToStripe(stripeSecretKey, {
-      id,
-      code: normalizedCode,
-      type,
-      value,
-      max_discount_cents: max_discount_cents || null,
-      expires_at: expires_at || null,
-      status: 'active',
-      stripe_coupon_id: null,
-      stripe_promotion_code_id: null,
-    });
-    stripeCouponId = stripeSync.couponId;
-    stripePromotionCodeId = stripeSync.promotionCodeId;
-
-    if (stripeSync.syncError) {
-      console.warn(`Discount ${id} created but Stripe sync failed:`, stripeSync.syncError);
-    }
-  }
-
   await db.run(
-    `INSERT INTO discounts (id, code, type, value, min_purchase_cents, max_discount_cents, starts_at, expires_at, usage_limit, usage_limit_per_customer, stripe_coupon_id, stripe_promotion_code_id, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO discounts (id, code, type, value, min_purchase_cents, max_discount_cents, starts_at, expires_at, usage_limit, usage_limit_per_customer, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       id,
       normalizedCode,
@@ -345,8 +225,6 @@ app.openapi(createDiscount, async (c) => {
       expires_at || null,
       usage_limit ?? null,
       usage_limit_per_customer ?? null,
-      stripeCouponId,
-      stripePromotionCodeId,
       timestamp,
       timestamp,
     ]
@@ -405,7 +283,6 @@ app.openapi(updateDiscount, async (c) => {
     usage_limit_per_customer,
   } = body;
 
-  const stripeSecretKey = c.get('auth').stripeSecretKey;
   const db = getDb(c.var.db);
 
   const [existing] = await db.query<any>(`SELECT * FROM discounts WHERE id = ?`, [id]);
@@ -471,41 +348,6 @@ app.openapi(updateDiscount, async (c) => {
   }
 
   const [discount] = await db.query<any>(`SELECT * FROM discounts WHERE id = ?`, [id]);
-
-  const stripeRelevantFields = ['code', 'value', 'max_discount_cents', 'expires_at', 'status'];
-  const shouldSyncStripe = updates.some((update) =>
-    stripeRelevantFields.some((field) => update.includes(field))
-  );
-
-  if (shouldSyncStripe && stripeSecretKey) {
-    const stripeSync = await syncDiscountToStripe(stripeSecretKey, {
-      id: discount.id,
-      code: discount.code,
-      type: discount.type,
-      value: discount.value,
-      max_discount_cents: discount.max_discount_cents,
-      expires_at: discount.expires_at,
-      status: discount.status,
-      stripe_coupon_id: discount.stripe_coupon_id,
-      stripe_promotion_code_id: discount.stripe_promotion_code_id,
-    });
-
-    if (stripeSync.syncError) {
-      console.warn(`Discount ${discount.id} updated but Stripe sync failed:`, stripeSync.syncError);
-    }
-
-    if (
-      stripeSync.couponId !== discount.stripe_coupon_id ||
-      stripeSync.promotionCodeId !== discount.stripe_promotion_code_id
-    ) {
-      await db.run(
-        `UPDATE discounts SET stripe_coupon_id = ?, stripe_promotion_code_id = ? WHERE id = ?`,
-        [stripeSync.couponId, stripeSync.promotionCodeId, discount.id]
-      );
-      discount.stripe_coupon_id = stripeSync.couponId;
-      discount.stripe_promotion_code_id = stripeSync.promotionCodeId;
-    }
-  }
 
   return c.json({
     id: discount.id,
